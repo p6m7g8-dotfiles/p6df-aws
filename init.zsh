@@ -78,6 +78,7 @@ p6df::modules::aws::external::brews() {
 
   # base
   p6df::core::homebrew::cmd::brew tap aws/tap
+  p6df::core::homebrew::cmd::brew trust aws/tap
   p6df::core::homebrew::cli::brew::install awscli
   p6df::core::homebrew::cli::brew::install aws-simple-ec2-cli
 
@@ -89,6 +90,7 @@ p6df::modules::aws::external::brews() {
 
   # eks/ecs
   p6df::core::homebrew::cmd::brew tap weaveworks/tap
+  p6df::core::homebrew::cmd::brew trust weaveworks/tap
   p6df::core::homebrew::cli::brew::install weaveworks/tap/eksctl
 
   # vpn
@@ -307,7 +309,7 @@ p6df::modules::aws::langs::python() {
 ######################################################################
 p6df::modules::aws::langs::go() {
 
-  go get github.com/aws/aws-sdk-go
+  go mod download github.com/aws/aws-sdk-go@latest
 
   p6_return_void
 }
