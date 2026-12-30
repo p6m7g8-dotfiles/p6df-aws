@@ -1,0 +1,27 @@
+#!/bin/sh
+# OpenCode on Amazon Ergo 1.0 via AWS Bedrock.
+# Runs a private server (--standalone) so the AWS env below always applies;
+# global ~/.config/opencode is untouched (model set via OPENCODE_CONFIG_CONTENT).
+# Env: ERGO_MODEL (default us.amazon.ergo-1.0), ERGO_REGION (default us-west-2),
+#      ERGO_PROFILE (falls back to AWS_PROFILE), ERGO_AWS_CONFIG_FILE (falls back to AWS_CONFIG_FILE).
+# Org specific values belong in the org p6df module. Extra args go to opencode.
+if [ -n "${ERGO_AWS_CONFIG_FILE:-}" ]; then
+  export AWS_CONFIG_FILE="$ERGO_AWS_CONFIG_FILE"
+fi
+if [ -n "${ERGO_PROFILE:-}" ]; then
+  export AWS_PROFILE="$ERGO_PROFILE"
+fi
+export AWS_REGION="${ERGO_REGION:-us-west-2}"
+# static keys outrank a profile in the SDK chain; drop them so the profile (SSO) applies
+if [ -n "${AWS_PROFILE:-}" ]; then
+  unset AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN AWS_BEARER_TOKEN_BEDROCK
+fi
+aws sts get-caller-identity >/dev/null 2>&1 || aws sso login ${AWS_PROFILE:+--profile "$AWS_PROFILE"} || exit 1
+model="amazon-bedrock/${ERGO_MODEL:-us.amazon.ergo-1.0}"
+export OPENCODE_CONFIG_CONTENT="{\"\$schema\":\"https://opencode.ai/config.json\",\"model\":\"$model\",\"small_model\":\"$model\"}"
+opencode="${HOMEBREW_PREFIX:-/opt/homebrew}/bin/opencode"
+if [ "${1:-}" = "run" ]; then
+  shift
+  exec "$opencode" run --standalone "$@"
+fi
+exec "$opencode" --standalone "$@"

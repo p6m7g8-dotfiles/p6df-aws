@@ -106,6 +106,10 @@ TODO: Add a short summary of this module.
 
 ```text
 .
+├── bin
+│   ├── ergo
+│   ├── opencode-ergo
+│   └── pi-ergo
 ├── init.zsh
 ├── lib
 │   ├── profiles.zsh
@@ -118,7 +122,7 @@ TODO: Add a short summary of this module.
 ├── README.md
 └── share
 
-5 directories, 7 files
+6 directories, 10 files
 ```
 
 ## Author
