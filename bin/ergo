@@ -62,13 +62,14 @@ def make_client(args):
 
 
 def is_sso_expired(exc):
+    # SSO failures only: an ExpiredToken from a static session token is not
+    # something `aws sso login` can fix, so it is reported as is.
     name = type(exc).__name__
-    text = str(exc)
     return name in {
         "TokenRetrievalError",
         "UnauthorizedSSOTokenError",
         "SSOTokenLoadError",
-    } or "ExpiredToken" in text or "Token has expired" in text
+    } or "Token has expired" in str(exc)
 
 
 def sso_login(args):
