@@ -1,0 +1,19 @@
+#!/bin/sh
+# pi coding agent on Amazon Ergo 1.0 via AWS Bedrock.
+# Named pi-ergo because the p6df shell alias `pi` = `pnpm install`.
+# Env: ERGO_MODEL (default us.amazon.ergo-1.0), ERGO_REGION (default us-west-2),
+#      ERGO_PROFILE (falls back to AWS_PROFILE), ERGO_AWS_CONFIG_FILE (falls back to AWS_CONFIG_FILE).
+# Org specific values belong in the org p6df module. Extra args go to pi.
+if [ -n "${ERGO_AWS_CONFIG_FILE:-}" ]; then
+  export AWS_CONFIG_FILE="$ERGO_AWS_CONFIG_FILE"
+fi
+if [ -n "${ERGO_PROFILE:-}" ]; then
+  export AWS_PROFILE="$ERGO_PROFILE"
+fi
+export AWS_REGION="${ERGO_REGION:-us-west-2}"
+# static keys outrank a profile in the SDK chain; drop them so the profile (SSO) applies
+if [ -n "${AWS_PROFILE:-}" ]; then
+  unset AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN AWS_BEARER_TOKEN_BEDROCK
+fi
+aws sts get-caller-identity >/dev/null 2>&1 || aws sso login ${AWS_PROFILE:+--profile "$AWS_PROFILE"} || exit 1
+exec "${HOMEBREW_PREFIX:-/opt/homebrew}/bin/pi" --provider amazon-bedrock --model "${ERGO_MODEL:-us.amazon.ergo-1.0}" "$@"

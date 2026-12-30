@@ -55,6 +55,12 @@ p6df::modules::aws::home::symlinks() {
 
   p6_file_symlink "$P6_DFZ_SRC_P6M7G8_DOTFILES_DIR/p6df-aws/share/.aws" "$HOME/.aws"
 
+  # bedrock: Amazon Ergo front ends (org profile/config come from ERGO_* env)
+  p6_dir_mk "$HOME/.local/bin"
+  p6_file_symlink "$P6_DFZ_SRC_P6M7G8_DOTFILES_DIR/p6df-aws/bin/ergo"          "$HOME/.local/bin/ergo"
+  p6_file_symlink "$P6_DFZ_SRC_P6M7G8_DOTFILES_DIR/p6df-aws/bin/pi-ergo"       "$HOME/.local/bin/pi-ergo"
+  p6_file_symlink "$P6_DFZ_SRC_P6M7G8_DOTFILES_DIR/p6df-aws/bin/opencode-ergo" "$HOME/.local/bin/opencode-ergo"
+
   p6_file_symlink "$P6_DFZ_SRC_DIR/zxkane/aws-skills/.claude/skills/aws-agentic-ai"                         "$HOME/.claude/skills/aws-agentic-ai"
   p6_file_symlink "$P6_DFZ_SRC_DIR/zxkane/aws-skills/.claude/skills/aws-cdk-development"                    "$HOME/.claude/skills/aws-cdk-development"
   p6_file_symlink "$P6_DFZ_SRC_DIR/zxkane/aws-skills/.claude/skills/aws-cost-operations"                    "$HOME/.claude/skills/aws-cost-operations"
@@ -113,6 +119,10 @@ p6df::modules::aws::external::brews() {
 
   # shell/cli
   p6df::core::homebrew::cli::brew::install aws-shell
+
+  # bedrock: Amazon Ergo front ends (bin/pi-ergo, bin/opencode-ergo; bin/ergo needs uv)
+  p6df::core::homebrew::cli::brew::install opencode
+  p6df::core::homebrew::cli::brew::install pi-coding-agent
 
   p6_return_void
 }

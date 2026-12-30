@@ -1,0 +1,202 @@
+#!/usr/bin/env -S uv run --quiet --script
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["boto3>=1.40"]
+# ///
+"""ergo: talk to Amazon Ergo 1.0 on AWS Bedrock from the terminal.
+
+  ergo "question"                one shot, streamed
+  some_cmd | ergo "question"     stdin is appended to the prompt
+  ergo                           interactive chat (multi turn)
+
+Interactive commands: /reset clears history, /exit or Ctrl-D quits,
+end a line with a backslash to keep typing on the next line.
+
+Env (flags win over env):
+  ERGO_MODEL            model id, default us.amazon.ergo-1.0
+  ERGO_REGION           Bedrock region, default us-west-2
+  ERGO_PROFILE          AWS profile, falls back to AWS_PROFILE
+  ERGO_AWS_CONFIG_FILE  AWS config file, falls back to AWS_CONFIG_FILE
+
+Org specific values (profile, config file) belong in the org p6df module,
+not here. An expired SSO session triggers one `aws sso login` and a retry.
+"""
+
+import argparse
+import os
+import subprocess
+import sys
+import time
+
+DEFAULT_MODEL = "us.amazon.ergo-1.0"
+DEFAULT_REGION = "us-west-2"
+
+
+def parse_args():
+    p = argparse.ArgumentParser(prog="ergo", description="Amazon Ergo 1.0 on Bedrock")
+    p.add_argument("prompt", nargs="*", help="prompt text (omit for interactive chat)")
+    p.add_argument("-s", "--system", help="system prompt")
+    p.add_argument("-m", "--model", default=os.environ.get("ERGO_MODEL", DEFAULT_MODEL))
+    p.add_argument("-r", "--region", default=os.environ.get("ERGO_REGION", DEFAULT_REGION))
+    p.add_argument(
+        "-p", "--profile", default=os.environ.get("ERGO_PROFILE") or os.environ.get("AWS_PROFILE") or None
+    )
+    p.add_argument("--max-tokens", type=int, default=None)
+    p.add_argument("-t", "--temperature", type=float, default=None)
+    p.add_argument("-q", "--quiet", action="store_true", help="no usage line on stderr")
+    return p.parse_args()
+
+
+def make_client(args):
+    config_file = os.environ.get("ERGO_AWS_CONFIG_FILE")
+    if config_file:
+        os.environ["AWS_CONFIG_FILE"] = os.path.expanduser(config_file)
+    import boto3
+    from botocore.config import Config
+
+    session = boto3.Session(profile_name=args.profile, region_name=args.region)
+    return session.client(
+        "bedrock-runtime",
+        config=Config(read_timeout=600, retries={"max_attempts": 4, "mode": "adaptive"}),
+    )
+
+
+def is_sso_expired(exc):
+    name = type(exc).__name__
+    text = str(exc)
+    return name in {
+        "TokenRetrievalError",
+        "UnauthorizedSSOTokenError",
+        "SSOTokenLoadError",
+    } or "ExpiredToken" in text or "Token has expired" in text
+
+
+def sso_login(args):
+    cmd = ["aws", "sso", "login"] + (["--profile", args.profile] if args.profile else [])
+    print(f"ergo: SSO session expired, running {' '.join(cmd)}", file=sys.stderr)
+    subprocess.run(cmd, check=True)
+
+
+def stream_turn(client, args, messages):
+    req = {"modelId": args.model, "messages": messages}
+    if args.system:
+        req["system"] = [{"text": args.system}]
+    inf = {}
+    if args.max_tokens:
+        inf["maxTokens"] = args.max_tokens
+    if args.temperature is not None:
+        inf["temperature"] = args.temperature
+    if inf:
+        req["inferenceConfig"] = inf
+
+    start = time.monotonic()
+    resp = client.converse_stream(**req)
+    out = []
+    usage = {}
+    stop = None
+    for event in resp["stream"]:
+        if "contentBlockDelta" in event:
+            text = event["contentBlockDelta"]["delta"].get("text")
+            if text:
+                out.append(text)
+                sys.stdout.write(text)
+                sys.stdout.flush()
+        elif "messageStop" in event:
+            stop = event["messageStop"].get("stopReason")
+        elif "metadata" in event:
+            usage = event["metadata"].get("usage", {})
+    if out and not out[-1].endswith("\n"):
+        sys.stdout.write("\n")
+    sys.stdout.flush()
+    if not args.quiet:
+        secs = time.monotonic() - start
+        print(
+            f"[{args.model} in={usage.get('inputTokens', '?')} out={usage.get('outputTokens', '?')}"
+            f" stop={stop} {secs:.1f}s]",
+            file=sys.stderr,
+        )
+    return "".join(out)
+
+
+def call(client_holder, args, messages):
+    try:
+        return stream_turn(client_holder[0], args, messages)
+    except Exception as exc:  # retry once after SSO login
+        if not is_sso_expired(exc):
+            raise
+        sso_login(args)
+        client_holder[0] = make_client(args)
+        return stream_turn(client_holder[0], args, messages)
+
+
+def read_multiline(prompt):
+    lines = []
+    line = input(prompt)
+    while line.endswith("\\"):
+        lines.append(line[:-1])
+        line = input("... ")
+    lines.append(line)
+    return "\n".join(lines)
+
+
+def repl(client_holder, args):
+    try:
+        import readline  # noqa: F401  line editing and history
+    except ImportError:
+        pass
+    print(f"ergo chat on {args.model} ({args.region}). /reset, /exit, Ctrl-D to quit.", file=sys.stderr)
+    messages = []
+    while True:
+        try:
+            text = read_multiline("ergo> ")
+        except (EOFError, KeyboardInterrupt):
+            print(file=sys.stderr)
+            return
+        cmd = text.strip()
+        if not cmd:
+            continue
+        if cmd in ("/exit", "/quit"):
+            return
+        if cmd == "/reset":
+            messages = []
+            print("(history cleared)", file=sys.stderr)
+            continue
+        messages.append({"role": "user", "content": [{"text": text}]})
+        try:
+            reply = call(client_holder, args, messages)
+        except KeyboardInterrupt:
+            messages.pop()
+            print("\n(interrupted)", file=sys.stderr)
+            continue
+        except Exception as exc:
+            messages.pop()
+            print(f"ergo: {type(exc).__name__}: {exc}", file=sys.stderr)
+            continue
+        messages.append({"role": "assistant", "content": [{"text": reply or "(empty)"}]})
+
+
+def main():
+    args = parse_args()
+    client_holder = [make_client(args)]
+
+    prompt = " ".join(args.prompt).strip()
+    piped = "" if sys.stdin.isatty() else sys.stdin.read()
+
+    if not prompt and not piped:
+        repl(client_holder, args)
+        return
+
+    text = prompt
+    if piped:
+        text = f"{prompt}\n\n{piped}" if prompt else piped
+    try:
+        call(client_holder, args, [{"role": "user", "content": [{"text": text}]}])
+    except KeyboardInterrupt:
+        sys.exit(130)
+    except Exception as exc:
+        print(f"ergo: {type(exc).__name__}: {exc}", file=sys.stderr)
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()
