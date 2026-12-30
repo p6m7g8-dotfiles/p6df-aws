@@ -34,7 +34,11 @@ if ! sts_err=$(aws sts get-caller-identity 2>&1 >/dev/null); then
   esac
 fi
 model="amazon-bedrock/${ERGO_MODEL:-us.amazon.ergo-1.0}"
-export OPENCODE_CONFIG_CONTENT="{\"\$schema\":\"https://opencode.ai/config.json\",\"model\":\"$model\",\"small_model\":\"$model\"}"
+# a one shot run has nothing to undo; without this, opencode first snapshots the
+# whole enclosing git work tree (minutes and GBs when that tree is $HOME)
+snapshots=""
+[ "${1:-}" = "run" ] && snapshots=',"snapshots":false'
+export OPENCODE_CONFIG_CONTENT="{\"\$schema\":\"https://opencode.ai/config.json\",\"model\":\"$model\",\"small_model\":\"$model\"$snapshots}"
 prefix="${HOMEBREW_PREFIX:-$(brew --prefix 2>/dev/null)}"
 opencode="${prefix:+$prefix/bin/opencode}"
 if [ ! -x "${opencode:-}" ]; then
