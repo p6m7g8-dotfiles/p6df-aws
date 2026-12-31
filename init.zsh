@@ -15,6 +15,7 @@ p6df::modules::aws::deps() {
     p6m7g8-dotfiles/p6df-go
     p6m7g8-dotfiles/p6df-ruby
     p6m7g8-dotfiles/p6df-rust
+    p6m7g8-dotfiles/p6df-pi
     p6m7g8-dotfiles/p6aws
     zxkane/aws-skills
     ahmedasmar/devops-claude-skills:aws-cost-optimization
@@ -120,9 +121,9 @@ p6df::modules::aws::external::brews() {
   # shell/cli
   p6df::core::homebrew::cli::brew::install aws-shell
 
-  # bedrock: Amazon Ergo front ends (bin/pi-ergo, bin/opencode-ergo; bin/ergo needs uv)
+  # bedrock: Amazon Ergo front ends (bin/opencode-ergo; bin/ergo needs uv);
+  # bin/pi-ergo's pi-coding-agent comes from the p6df-pi dep
   p6df::core::homebrew::cli::brew::install opencode
-  p6df::core::homebrew::cli::brew::install pi-coding-agent
 
   p6_return_void
 }
