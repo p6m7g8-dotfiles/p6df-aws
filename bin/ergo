@@ -64,12 +64,11 @@ def make_client(args):
 def is_sso_expired(exc):
     # SSO failures only: an ExpiredToken from a static session token is not
     # something `aws sso login` can fix, so it is reported as is.
-    name = type(exc).__name__
-    return name in {
-        "TokenRetrievalError",
-        "UnauthorizedSSOTokenError",
-        "SSOTokenLoadError",
-    } or "Token has expired" in str(exc)
+    # isinstance, not class names: botocore 1.45 raises the private subclass
+    # _ExpiredLegacySSOTokenError(UnauthorizedSSOTokenError) for a legacy profile.
+    from botocore.exceptions import SSOError, TokenRetrievalError
+
+    return isinstance(exc, (SSOError, TokenRetrievalError)) or "Token has expired" in str(exc)
 
 
 def sso_login(args):
