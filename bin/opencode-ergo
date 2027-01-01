@@ -5,35 +5,16 @@
 # Env: ERGO_MODEL (default us.amazon.ergo-1.0), ERGO_REGION (default us-west-2),
 #      ERGO_PROFILE (falls back to AWS_PROFILE), ERGO_AWS_CONFIG_FILE (falls back to AWS_CONFIG_FILE).
 # Org specific values belong in the org p6df module. Extra args go to opencode.
-if [ -n "${ERGO_AWS_CONFIG_FILE:-}" ]; then
-  # a literal ~/ (quoted in the env value) is expanded here on purpose
-  # shellcheck disable=SC2088
-  case $ERGO_AWS_CONFIG_FILE in
-    "~/"*) ERGO_AWS_CONFIG_FILE="$HOME/${ERGO_AWS_CONFIG_FILE#\~/}" ;;
-  esac
-  export AWS_CONFIG_FILE="$ERGO_AWS_CONFIG_FILE"
-fi
-if [ -n "${ERGO_PROFILE:-}" ]; then
-  export AWS_PROFILE="$ERGO_PROFILE"
-fi
-export AWS_REGION="${ERGO_REGION:-us-west-2}"
-# static keys outrank a profile in the SDK chain; drop them so the profile (SSO) applies
-if [ -n "${AWS_PROFILE:-}" ]; then
-  unset AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN AWS_BEARER_TOKEN_BEDROCK
-fi
-# log in only for a missing or expired SSO session; report any other failure as is
-if ! sts_err=$(aws sts get-caller-identity 2>&1 >/dev/null); then
-  case $sts_err in
-    *"Token has expired"* | *"SSO session"* | *"SSO Token"* | *"aws sso login"*)
-      aws sso login ${AWS_PROFILE:+--profile "$AWS_PROFILE"} || exit 1
-      ;;
-    *)
-      printf 'opencode-ergo: aws sts get-caller-identity failed:\n%s\n' "$sts_err" >&2
-      exit 1
-      ;;
-  esac
-fi
-model="amazon-bedrock/${ERGO_MODEL:-us.amazon.ergo-1.0}"
+# shared AWS and model settings: next to this script, next to its symlink target, or on PATH
+ergo_env=""
+for d in "$(dirname "$0")" "$(dirname "$(readlink "$0" 2>/dev/null || echo "$0")")"; do
+  if [ -r "$d/ergo-env.sh" ]; then ergo_env="$d/ergo-env.sh"; break; fi
+done
+[ -n "$ergo_env" ] || ergo_env=$(command -v ergo-env.sh) || { echo "opencode-ergo: ergo-env.sh not found" >&2; exit 1; }
+# shellcheck source=ergo-env.sh
+. "$ergo_env"
+ergo_env_login opencode-ergo || exit 1
+model="amazon-bedrock/$ERGO_MODEL"
 # a one shot run has nothing to undo; without this, opencode first snapshots the
 # whole enclosing git work tree (minutes and GBs when that tree is $HOME)
 snapshots=""
