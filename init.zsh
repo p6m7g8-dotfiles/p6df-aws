@@ -54,7 +54,10 @@ p6df::modules::aws::path::init() {
 ######################################################################
 p6df::modules::aws::home::symlinks() {
 
-  p6_file_symlink "$P6_DFZ_SRC_P6M7G8_DOTFILES_DIR/p6df-aws/share/.aws" "$HOME/.aws"
+  # ~/.aws stays a real folder outside any repo: the AWS CLI writes cached
+  # credentials (cli/cache, sso) there. Link only the tracked config files.
+  p6_dir_mk "$HOME/.aws/cli"
+  p6_file_symlink "$P6_DFZ_SRC_P6M7G8_DOTFILES_DIR/p6df-aws/share/.aws/cli/alias" "$HOME/.aws/cli/alias"
 
   # bedrock: Amazon Ergo front ends (org profile/config come from ERGO_* env)
   p6_dir_mk "$HOME/.local/bin"
